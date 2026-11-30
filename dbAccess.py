@@ -20,27 +20,27 @@ def test(): # Select all from guilds to test db connection
 def getToggle(GuildID): # Get state of whitelist for guild
     with conn.cursor() as cur:
         cur.execute("SELECT WhitelistEnabled FROM guilds WHERE GuildID=?", (GuildID,))
-        return cur.fetchone()[0] == 1
+        row = cur.fetchone()
+        return row is not None and row[0] == 1
     
-def toggleWhitelist(GuildID): # Flip the Boolean value of the WhitelistEnabled of the handed guild
-    cur = conn.cursor()
-    try:
-        # Toggle 0/1
+def toggleWhitelist(GuildID):
+    with conn.cursor() as cur:
         cur.execute(
-            "UPDATE guilds SET WhitelistEnabled = 1 - WhitelistEnabled WHERE GuildID = ?", 
+            """
+            INSERT INTO guilds (GuildID, WhitelistEnabled)
+            VALUES (?, 1)
+            ON DUPLICATE KEY UPDATE
+                WhitelistEnabled = 1 - WhitelistEnabled
+            """,
             (GuildID,)
         )
+        cur.execute(
+            "SELECT WhitelistEnabled FROM guilds WHERE GuildID = ?",
+            (GuildID,)
+        )
+        enabled = bool(cur.fetchone()[0])
         conn.commit()
-
-        # Return the new value
-        cur.execute(
-            "SELECT WhitelistEnabled FROM guilds WHERE GuildID = ?", 
-            (GuildID,)
-        )
-        result = cur.fetchone()
-        return bool(result[0])
-    finally:
-        cur.close()
+        return enabled
 
 def getChannels(GuildID): # Return all channels whitelisted in the handed guild
     with conn.cursor() as cur:
@@ -101,11 +101,11 @@ def checkUser(UserID): # Check user entry exists
         cur.execute("SELECT UserID FROM users WHERE UserID=?", (UserID,))
         return cur.fetchone() is not None
 
-def insertUser(UserID, TimeZone): # Add user entry
+def insertUser(UserID): # Add user entry
     with conn.cursor() as cur:
         cur.execute(
-            "INSERT INTO users (UserId, TimeZone) VALUES (?, ?)",
-            (UserID, TimeZone)
+            "INSERT INTO users (UserId) VALUES (?)",
+            (UserID,)
         )
         conn.commit()
 

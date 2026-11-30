@@ -32,8 +32,8 @@ https://discord.com/oauth2/authorize?client_id=1440842599521845309&permissions=2
 """
 
 def help(): # Print all server cli commands
-    for key in commands.keys():
-        print(key)
+    for key in CLI_Commands:
+        print(f"{key}\n")
 
 CLI_Commands = { # Dictionary of commands and their function
     "help": lambda: help(),
@@ -66,11 +66,12 @@ if today.month == 12 and today.day < 26:
 def cli_loop():
     sleep(5)
     while True: # Server Terminal Command loop
-            cmd = input("Enter a command: ")
-            try:
-                CLI_Commands[cmd]()
-            except:
+            cmd = input("Enter a command: ").strip()
+            action = CLI_Commands.get(cmd)
+            if action is None:
                 print("Command not found, try 'help'")
+            else:
+                action()
 
 def checkWhitelist(GuildID, ChannelID): # Check if the given channel is in the whitelist and check if it is enabled
     if not db.getToggle(GuildID):
@@ -78,6 +79,10 @@ def checkWhitelist(GuildID, ChannelID): # Check if the given channel is in the w
     else:
         channels = db.getChannels(GuildID)[0]
         return str(ChannelID) in channels
+
+def isGameActive():
+    now = datetime.now()
+    return now.month == 12 and 1 <= now.day <= 25
 
 class WhamBot(commands.Bot): # Sync commands to discord
     async def setup_hook(self):
@@ -104,21 +109,27 @@ async def rules(interaction: discord.Interaction):
 
 @client.tree.command(name="join", description="Join this years Whamageddon")
 async def join(interaction: discord.Interaction):
-    GuildID = interaction.guild.id
-    UserID = interaction.user.id
-    if not db.checkGuild(GuildID): # If there is no guild entry for the current guild then create one
-            db.insertGuild(GuildID)
-    if checkWhitelist(interaction.guild.id, interaction.channel_id): 
-        if not db.checkUser(UserID): # If the user doesn't have an entry then create one
-            db.insertUser(UserID)
-        if not db.checkAttempt(currentYear, UserID): # If the user doesnt have an attempt entry for this year create one
-            db.insertAttempt(currentYear, UserID)
-        else:
-            await interaction.response.send_message(f"You have already joined Whamageddon {currentYear}!")
-            return
-        await interaction.response.send_message("You have successfully joined Whamageddon!")
+    if not isGameActive():
+        await interaction.response.send_message(
+            "Whamageddon is only active from the 1st of December to the 25th",
+            ephemeral=True
+        )
     else:
-        await interaction.response.send_message(nowhitelist)
+        GuildID = interaction.guild.id
+        UserID = interaction.user.id
+        if not db.checkGuild(GuildID): # If there is no guild entry for the current guild then create one
+                db.insertGuild(GuildID)
+        if checkWhitelist(interaction.guild.id, interaction.channel_id): 
+            if not db.checkUser(UserID): # If the user doesn't have an entry then create one
+                db.insertUser(UserID)
+            if not db.checkAttempt(currentYear, UserID): # If the user doesnt have an attempt entry for this year create one
+                db.insertAttempt(currentYear, UserID)
+            else:
+                await interaction.response.send_message(f"You have already joined Whamageddon {currentYear}!")
+                return
+            await interaction.response.send_message("You have successfully joined Whamageddon!")
+        else:
+            await interaction.response.send_message(nowhitelist)
 
 @client.tree.command(
     name="out",
@@ -130,25 +141,31 @@ async def out(
     interaction: discord.Interaction,
     loss_reason: str
 ):
-    if checkWhitelist(interaction.guild.id, interaction.channel_id):
-        # Limit length manually
-        if len(loss_reason) > 200:  # max 200 characters
-            await interaction.response.send_message("Your loss reason is too long! Max 200 characters.")
-            return
-        GuildID = interaction.guild.id
-        UserID = interaction.user.id
-
-        if not db.checkGuild(GuildID): # If there is no guild entry for the current guild then create one
-            db.insertGuild(GuildID)
-
-        if not db.checkAttempt(currentYear, UserID): # If there is no attempt entry inform the user
-            await interaction.response.send_message("You haven't done /join yet!")
-            return
-
-        db.addLoss(currentYear, today, loss_reason, UserID) # Record the loss in the users attempt entry
-        await interaction.response.send_message(f"Loss recorded: {loss_reason}")
+    if not isGameActive():
+        await interaction.response.send_message(
+            "Whamageddon is only active from the 1st of December to the 25th",
+            ephemeral=True
+        )
     else:
-        await interaction.response.send_message(nowhitelist)
+        if checkWhitelist(interaction.guild.id, interaction.channel_id):
+            # Limit length manually
+            if len(loss_reason) > 200:  # max 200 characters
+                await interaction.response.send_message("Your loss reason is too long! Max 200 characters.")
+                return
+            GuildID = interaction.guild.id
+            UserID = interaction.user.id
+
+            if not db.checkGuild(GuildID): # If there is no guild entry for the current guild then create one
+                db.insertGuild(GuildID)
+
+            if not db.checkAttempt(currentYear, UserID): # If there is no attempt entry inform the user
+                await interaction.response.send_message("You haven't done /join yet!")
+                return
+
+            db.addLoss(currentYear, today, loss_reason, UserID) # Record the loss in the users attempt entry
+            await interaction.response.send_message(f"Loss recorded: {loss_reason}")
+        else:
+            await interaction.response.send_message(nowhitelist)
 
 @client.tree.command(name="toggle", description="Toggle the whitelist for allowed channels (limited to 5)")
 @app_commands.checks.has_permissions(administrator=True)
@@ -197,72 +214,78 @@ async def whitelistRemove(interaction: discord.Interaction, channel_id: str):
 
 @client.tree.command(name="chart", description="Show a chart of the current state of Whamageddon in your Guild")
 async def chart(interaction: discord.Interaction):
-    guild = interaction.guild
+    if not isGameActive():
+        await interaction.response.send_message(
+            "Whamageddon is only active from the 1st of December to the 25th",
+            ephemeral=True
+        )
+    else:
+        guild = interaction.guild
 
-    # Fetch all non-bot members
-    members = [member async for member in guild.fetch_members(limit=None) if not member.bot]
+        # Fetch all non-bot members
+        members = [member async for member in guild.fetch_members(limit=None) if not member.bot]
 
-    # Prepare data
-    data = []
-    for member in members:
-        if db.checkAttempt(currentYear, member.id):
-            loss_info = db.getLoss(member.id)  
-            if loss_info[0]: # If user has lost
-                data.append({
-                    "user": member.display_name,
-                    "avatar_url": str(member.display_avatar.url),
-                    "date": loss_info[1],
-                })
+        # Prepare data
+        data = []
+        for member in members:
+            if db.checkAttempt(currentYear, member.id):
+                loss_info = db.getLoss(member.id)  
+                if loss_info[0]: # If user has lost
+                    data.append({
+                        "user": member.display_name,
+                        "avatar_url": str(member.display_avatar.url),
+                        "date": loss_info[1],
+                    })
 
-    if not data:
-        await interaction.response.send_message("No data to display for this year.", ephemeral=True)
-        return
+        if not data:
+            await interaction.response.send_message("No data to display for this year.", ephemeral=True)
+            return
 
-    df = pd.DataFrame(data)
-    df['date_num'] = mdates.date2num(df['date'])  # Convert datetime to matplotlib numeric format
+        df = pd.DataFrame(data)
+        df['date_num'] = mdates.date2num(df['date'])  # Convert datetime to matplotlib numeric format
 
-    fig, ax = plt.subplots(figsize=(12, 6))
+        fig, ax = plt.subplots(figsize=(12, 6))
 
-    # Draw scatter points and avatars
-    async with aiohttp.ClientSession() as session:
-        for idx, row in df.iterrows():
-            ax.scatter(row['date_num'], idx, s=50, color='blue')  # If there is no profile picture draw a blue dot
+        # Draw scatter points and avatars
+        async with aiohttp.ClientSession() as session:
+            for idx, row in df.iterrows():
+                ax.scatter(row['date_num'], idx, s=50, color='blue')  # If there is no profile picture draw a blue dot
 
-            try:
-                async with session.get(row['avatar_url']) as resp:
-                    avatar_bytes = await resp.read()
-                avatar_img = Image.open(BytesIO(avatar_bytes)).convert("RGBA")
-                avatar_img = avatar_img.resize((32, 32))
+                try:
+                    async with session.get(row['avatar_url']) as resp:
+                        avatar_bytes = await resp.read()
+                    avatar_img = Image.open(BytesIO(avatar_bytes)).convert("RGBA")
+                    avatar_img = avatar_img.resize((32, 32))
 
-                imagebox = OffsetImage(avatar_img, zoom=1)
-                ab = AnnotationBbox(imagebox, (row['date_num'], idx), frameon=False, pad=0)
-                ax.add_artist(ab)
-            except Exception as e:
-                print(f"Failed to load avatar for {row['user']}: {e}")
-                ax.text(row['date_num'], idx, row['user'], fontsize=8, verticalalignment='center')
+                    imagebox = OffsetImage(avatar_img, zoom=1)
+                    ab = AnnotationBbox(imagebox, (row['date_num'], idx), frameon=False, pad=0)
+                    ax.add_artist(ab)
+                except Exception as e:
+                    print(f"Failed to load avatar for {row['user']}: {e}")
+                    ax.text(row['date_num'], idx, row['user'], fontsize=8, verticalalignment='center')
 
-    # Y-axis
-    ax.set_yticks(range(len(df)))
-    ax.set_yticklabels(df['user'])
+        # Y-axis
+        ax.set_yticks(range(len(df)))
+        ax.set_yticklabels(df['user'])
 
-    # X-axis formatting
-    ax.set_xlim(datetime(currentYear, 12, 1), datetime(currentYear, 12, 25))
-    ax.xaxis.set_major_locator(mdates.DayLocator(interval=2))
-    ax.xaxis.set_major_formatter(mdates.DateFormatter('%b %d'))
-    plt.setp(ax.get_xticklabels(), rotation=45, ha='right')
+        # X-axis formatting
+        ax.set_xlim(datetime(currentYear, 12, 1), datetime(currentYear, 12, 25))
+        ax.xaxis.set_major_locator(mdates.DayLocator(interval=2))
+        ax.xaxis.set_major_formatter(mdates.DateFormatter('%b %d'))
+        plt.setp(ax.get_xticklabels(), rotation=45, ha='right')
 
-    # Labels and title
-    ax.set_xlabel("Date")
-    ax.set_title(f"Whamageddon {currentYear} Losses")
-    plt.tight_layout()
+        # Labels and title
+        ax.set_xlabel("Date")
+        ax.set_title(f"Whamageddon {currentYear} Losses")
+        plt.tight_layout()
 
-    # Save figure to BytesIO
-    buf = BytesIO()
-    plt.savefig(buf, format='png')
-    buf.seek(0)
-    plt.close(fig)
+        # Save figure to BytesIO
+        buf = BytesIO()
+        plt.savefig(buf, format='png')
+        buf.seek(0)
+        plt.close(fig)
 
-    await interaction.response.send_message(file=discord.File(fp=buf, filename="whamageddon_chart.png"))
+        await interaction.response.send_message(file=discord.File(fp=buf, filename="whamageddon_chart.png"))
 
 @client.tree.error
 async def on_app_command_error(interaction: discord.Interaction, error: app_commands.AppCommandError):

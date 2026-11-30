@@ -15,7 +15,6 @@ CREATE TABLE guilds(
 
 CREATE TABLE users(
 	UserID BIGINT(19) UNSIGNED NOT NULL,
-	TimeZone FLOAT(3),
     PRIMARY KEY(UserID)
 );
 
