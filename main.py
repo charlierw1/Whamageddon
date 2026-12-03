@@ -293,6 +293,16 @@ async def on_app_command_error(interaction: discord.Interaction, error: app_comm
         # Handle missing/unsynced commands
         await interaction.response.send_message("This command is not available yet (might be syncing). Please try again later.", ephemeral=True)
         return
+    if (
+        isinstance(error, app_commands.CommandInvokeError)
+        and isinstance(error.original, db.DatabaseUnavailableError)
+    ):
+        message = "The database is temporarily unavailable. Please try again later."
+        if interaction.response.is_done():
+            await interaction.followup.send(message, ephemeral=True)
+        else:
+            await interaction.response.send_message(message, ephemeral=True)
+        return
     # For other errors, you can log them
     print(f"App command error: {error}")
 

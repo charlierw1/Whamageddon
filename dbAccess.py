@@ -1,4 +1,5 @@
 import mariadb
+from contextlib import contextmanager
 import os
 from dotenv import load_dotenv
 load_dotenv()
@@ -11,20 +12,31 @@ conn = mariadb.connect( # DB Connection Initiation
     database=os.getenv("DB")
 )
 
+class DatabaseUnavailableError(Exception):
+    pass
+
+@contextmanager
+def _cursor():
+    try:
+        with conn.cursor() as cur:
+            yield cur
+    except mariadb.InterfaceError as exc:
+        raise DatabaseUnavailableError("The database connection is unavailable.") from exc
+
 def test(): # Select all from guilds to test db connection
-    with conn.cursor() as cur:
+    with _cursor() as cur:
         cur.execute("SELECT * FROM guilds WHERE GuildID>0")
         for row in cur:
             print(row)
 
 def getToggle(GuildID): # Get state of whitelist for guild
-    with conn.cursor() as cur:
+    with _cursor() as cur:
         cur.execute("SELECT WhitelistEnabled FROM guilds WHERE GuildID=?", (GuildID,))
         row = cur.fetchone()
         return row is not None and row[0] == 1
     
 def toggleWhitelist(GuildID):
-    with conn.cursor() as cur:
+    with _cursor() as cur:
         cur.execute(
             """
             INSERT INTO guilds (GuildID, WhitelistEnabled)
@@ -43,12 +55,12 @@ def toggleWhitelist(GuildID):
         return enabled
 
 def getChannels(GuildID): # Return all channels whitelisted in the handed guild
-    with conn.cursor() as cur:
+    with _cursor() as cur:
         cur.execute("SELECT WhitelistedChannels FROM guilds WHERE GuildID=?", (GuildID,))
         return cur.fetchone()
 
 def setChannels(GuildID, Channels): # Set the channel whitelist in the guild to the handed jsonified list
-    with conn.cursor() as cur:
+    with _cursor() as cur:
         cur.execute(
                 "UPDATE guilds SET WhitelistedChannels = ? WHERE GuildID = ?", 
                 (Channels, GuildID)
@@ -57,18 +69,18 @@ def setChannels(GuildID, Channels): # Set the channel whitelist in the guild to 
 
 def getYears(YearID): # If a year is handed with the function call select that year otherwise select all
     if YearID:
-        with conn.cursor() as cur:
+        with _cursor() as cur:
             cur.execute("SELECT * FROM years WHERE YearID=?", (YearID,))
             return cur.fetchone()
     else:
-        with conn.cursor() as cur:
+        with _cursor() as cur:
             cur.execute("SELECT * FROM years")
             conn.commit()
             return cur.fetchall()
     
 
 def insertYear(YearID): # Add new year entry into years
-    with conn.cursor() as cur:
+    with _cursor() as cur:
         cur.execute(
                 "INSERT INTO years (YearID) VALUES (?)", 
                 (YearID,)
@@ -78,31 +90,31 @@ def insertYear(YearID): # Add new year entry into years
 def setYears(ActiveYear, state): # Set year active state
     for year in getYears(False):
         if year[0] == ActiveYear:
-            with conn.cursor() as cur:
+            with _cursor() as cur:
                 cur.execute("UPDATE years SET Active = ? WHERE YearID=?", (state, year[0]))
                 conn.commit()
         else:
-            with conn.cursor() as cur:
+            with _cursor() as cur:
                 cur.execute("UPDATE years SET Active = FALSE WHERE YearID=?", (year[0],))
                 conn.commit()
 
 def checkGuild(GuildID): # Check guild exist
-    with conn.cursor() as cur:
+    with _cursor() as cur:
         cur.execute("SELECT GuildID FROM guilds WHERE GuildID=?", (GuildID,))
         return cur.fetchone() is not None
 
 def insertGuild(GuildID): # Add a guild
-    with conn.cursor() as cur:
+    with _cursor() as cur:
         cur.execute("INSERT INTO guilds (GuildID) VALUES (?)", (GuildID,))
         conn.commit()
 
 def checkUser(UserID): # Check user entry exists
-    with conn.cursor() as cur:
+    with _cursor() as cur:
         cur.execute("SELECT UserID FROM users WHERE UserID=?", (UserID,))
         return cur.fetchone() is not None
 
 def insertUser(UserID): # Add user entry
-    with conn.cursor() as cur:
+    with _cursor() as cur:
         cur.execute(
             "INSERT INTO users (UserId) VALUES (?)",
             (UserID,)
@@ -110,7 +122,7 @@ def insertUser(UserID): # Add user entry
         conn.commit()
 
 def checkAttempt(Year, UserID): # Check attempt exists
-    with conn.cursor() as cur:
+    with _cursor() as cur:
         cur.execute(
             "SELECT * FROM attempts WHERE YearID=? AND UserID=?",
             (Year, UserID)
@@ -118,7 +130,7 @@ def checkAttempt(Year, UserID): # Check attempt exists
         return cur.fetchone() is not None
 
 def insertAttempt(Year, UserID): # Add user attempt
-    with conn.cursor() as cur:
+    with _cursor() as cur:
         cur.execute(
             "INSERT INTO attempts (YearID, UserID) VALUES (?, ?)",
             (Year, UserID)
@@ -126,7 +138,7 @@ def insertAttempt(Year, UserID): # Add user attempt
         conn.commit()
 
 def addLoss(Year, LossDate, LossReason, UserID): # Add loss to user attempt
-    with conn.cursor() as cur:
+    with _cursor() as cur:
         cur.execute(
             "UPDATE attempts SET Lost = TRUE, LossDate = ?, LossReason = ? WHERE UserID = ? AND YearID = ?", 
             (LossDate, LossReason, UserID, Year)
@@ -134,7 +146,7 @@ def addLoss(Year, LossDate, LossReason, UserID): # Add loss to user attempt
         conn.commit()
 
 def getLoss(userID): # Get loss from user ID
-    with conn.cursor() as cur:
+    with _cursor() as cur:
         cur.execute(
             "SELECT Lost, LossDate, LossReason FROM attempts WHERE UserID = ?", 
             (userID,)
