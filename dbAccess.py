@@ -54,6 +54,30 @@ def toggleWhitelist(GuildID):
         conn.commit()
         return enabled
 
+def getLosses(GuildID):
+    with _cursor() as cur:
+        cur.execute(
+            """
+            SELECT
+                u.UserID,
+                a.LossDate,
+                a.LossReason
+            FROM guild_users gu
+            INNER JOIN users u
+                ON u.UserID = gu.UserID
+            INNER JOIN attempts a
+                ON a.UserID = u.UserID
+            INNER JOIN years y
+                ON y.YearID = a.YearID
+            WHERE gu.GuildID = ?
+                AND a.Lost = TRUE
+                AND y.Active = TRUE
+            ORDER BY a.LossDate ASC;
+            """,
+            (GuildID,)
+        )
+        return cur.fetchall()
+
 def getChannels(GuildID): # Return all channels whitelisted in the handed guild
     with _cursor() as cur:
         cur.execute("SELECT WhitelistedChannels FROM guilds WHERE GuildID=?", (GuildID,))
