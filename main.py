@@ -152,6 +152,7 @@ async def join(interaction: discord.Interaction):
         if checkWhitelist(interaction.guild.id, interaction.channel_id): 
             if not db.checkUser(UserID): # If the user doesn't have an entry then create one
                 db.insertUser(UserID)
+            db.insertGuildUsers(GuildID, [UserID])
             if not db.checkAttempt(currentYear, UserID): # If the user doesnt have an attempt entry for this year create one
                 db.insertAttempt(currentYear, UserID)
             else:
