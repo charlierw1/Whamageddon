@@ -171,12 +171,14 @@ async def join(interaction: discord.Interaction):
         else:
             GuildID = interaction.guild.id
             
+            await interaction.response.defer()
+
             LossList = f"``` This years big losers:\n"
             for Index, (UserID, LossDate, LossReason) in enumerate(db.getLosses(GuildID), start=1):
                 DisplayName = interaction.guild.get_member(UserID).display_name
                 LossList = f"{LossList}{Index}: {DisplayName} - {LossDate} | Reason: {LossReason}\n"
             LossList += "```"
-            await interaction.response.send_message(LossList)
+            await interaction.edit_original_response(content=LossList)
 
 @client.tree.command(
     name="out",
