@@ -1,16 +1,21 @@
 import mariadb
 from contextlib import contextmanager
 import os
+from threading import Lock
 from dotenv import load_dotenv
 load_dotenv()
 
-conn = mariadb.connect( # DB Connection Initiation
+pool = mariadb.ConnectionPool(
+    pool_name="whamageddon",
+    pool_size=5,
+    pool_validation_interval=0,
     user=os.getenv("DB_USER"),
     password=os.getenv("DB_PASSWORD"),
     host=os.getenv("DB_HOST"),
     port=int(os.getenv("DB_PORT")),
     database=os.getenv("DB")
 )
+_pool_lock = Lock()
 
 class DatabaseUnavailableError(Exception):
     pass
@@ -18,8 +23,22 @@ class DatabaseUnavailableError(Exception):
 @contextmanager
 def _cursor():
     try:
-        with conn.cursor() as cur:
-            yield cur
+        with _pool_lock:
+            try:
+                conn = pool.get_connection()
+            except mariadb.PoolError:
+                if pool.connection_count >= pool.pool_size:
+                    raise
+                pool.add_connection()
+                conn = pool.get_connection()
+    except mariadb.Error as exc:
+        raise DatabaseUnavailableError("The database connection is unavailable.") from exc
+    try:
+        try:
+            with conn.cursor() as cur:
+                yield cur
+        finally:
+            conn.close()
     except mariadb.InterfaceError as exc:
         raise DatabaseUnavailableError("The database connection is unavailable.") from exc
 
@@ -51,7 +70,7 @@ def toggleWhitelist(GuildID):
             (GuildID,)
         )
         enabled = bool(cur.fetchone()[0])
-        conn.commit()
+        cur.connection.commit()
         return enabled
 
 def getLosses(GuildID):
@@ -82,7 +101,7 @@ def setChannels(GuildID, Channels): # Set the channel whitelist in the guild to 
                 "UPDATE guilds SET WhitelistedChannels = ? WHERE GuildID = ?", 
                 (Channels, GuildID)
             )
-        conn.commit()
+        cur.connection.commit()
 
 def getYears(YearID): # If a year is handed with the function call select that year otherwise select all
     if YearID:
@@ -92,7 +111,7 @@ def getYears(YearID): # If a year is handed with the function call select that y
     else:
         with _cursor() as cur:
             cur.execute("SELECT * FROM years")
-            conn.commit()
+            cur.connection.commit()
             return cur.fetchall()
     
 
@@ -102,18 +121,18 @@ def insertYear(YearID): # Add new year entry into years
                 "INSERT INTO years (YearID) VALUES (?)", 
                 (YearID,)
             )
-        conn.commit()
+        cur.connection.commit()
 
 def setYears(ActiveYear, state): # Set year active state
     for year in getYears(False):
         if year[0] == ActiveYear:
             with _cursor() as cur:
                 cur.execute("UPDATE years SET Active = ? WHERE YearID=?", (state, year[0]))
-                conn.commit()
+                cur.connection.commit()
         else:
             with _cursor() as cur:
                 cur.execute("UPDATE years SET Active = FALSE WHERE YearID=?", (year[0],))
-                conn.commit()
+                cur.connection.commit()
 
 def checkGuild(GuildID): # Check guild exist
     with _cursor() as cur:
@@ -123,7 +142,7 @@ def checkGuild(GuildID): # Check guild exist
 def insertGuild(GuildID): # Add a guild
     with _cursor() as cur:
         cur.execute("INSERT INTO guilds (GuildID) VALUES (?)", (GuildID,))
-        conn.commit()
+        cur.connection.commit()
 
 def getGuildIDs():
     with _cursor() as cur:
@@ -146,7 +165,7 @@ def insertGuildUsers(GuildID, UserIDs):
             """,
             [(GuildID, UserID) for UserID in UserIDs]
         )
-        conn.commit()
+        cur.connection.commit()
 
 def checkUser(UserID): # Check user entry exists
     with _cursor() as cur:
@@ -159,7 +178,7 @@ def insertUser(UserID): # Add user entry
             "INSERT INTO users (UserId) VALUES (?)",
             (UserID,)
         )
-        conn.commit()
+        cur.connection.commit()
 
 def checkAttempt(Year, UserID): # Check attempt exists
     with _cursor() as cur:
@@ -175,7 +194,7 @@ def insertAttempt(Year, UserID): # Add user attempt
             "INSERT INTO attempts (YearID, UserID) VALUES (?, ?)",
             (Year, UserID)
         )
-        conn.commit()
+        cur.connection.commit()
 
 def addLoss(Year, LossDate, LossReason, UserID): # Add loss to user attempt
     with _cursor() as cur:
@@ -183,7 +202,7 @@ def addLoss(Year, LossDate, LossReason, UserID): # Add loss to user attempt
             "UPDATE attempts SET Lost = TRUE, LossDate = ?, LossReason = ? WHERE UserID = ? AND YearID = ?", 
             (LossDate, LossReason, UserID, Year)
         )
-        conn.commit()
+        cur.connection.commit()
 
 def getLoss(userID): # Get loss from user ID
     with _cursor() as cur:
@@ -194,4 +213,4 @@ def getLoss(userID): # Get loss from user ID
         return cur.fetchone()
         
 def closeConnection(): # Close connection
-    conn.close()
+    pool.close()
