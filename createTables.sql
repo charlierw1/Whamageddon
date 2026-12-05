@@ -25,7 +25,9 @@ CREATE TABLE attempts(
 	LossDate DATE,
 	LossReason VARCHAR(256),
 	UserID BIGINT(19) UNSIGNED NOT NULL,
-    PRIMARY KEY(AttemptID)
+    PRIMARY KEY(AttemptID),
+    FOREIGN KEY(UserID) REFERENCES users(UserID),
+    FOREIGN KEY(YearID) REFERENCES years(YearID)
 );
 
 CREATE TABLE guild_users (
@@ -37,10 +39,3 @@ CREATE TABLE guild_users (
     FOREIGN KEY (GuildID) REFERENCES guilds(GuildID),
     FOREIGN KEY (UserID) REFERENCES users(UserID)
 );
-
-
-ALTER TABLE attempts
-ADD FOREIGN KEY(UserID) REFERENCES users(UserID);
-
-ALTER TABLE attempts
-ADD FOREIGN KEY(YearID) REFERENCES years(YearID);
