@@ -35,9 +35,39 @@ def help(): # Print all server cli commands
     for key in CLI_Commands:
         print(f"{key}\n")
 
+def populateGuildUsers():
+    if not client.is_ready():
+        print("Discord is not ready. Try again once the bot is connected.")
+        return
+    future = asyncio.run_coroutine_threadsafe(populateGuildUsersAsync(), client.loop)
+    try:
+        future.result()
+    except (discord.DiscordException, db.DatabaseUnavailableError, db.mariadb.Error) as exc:
+        print(f"Failed to populate guild users: {exc}")
+
+async def populateGuildUsersAsync():
+    userIDs = db.getUserIDs()
+    for guildID in db.getGuildIDs():
+        guild = client.get_guild(guildID)
+        if guild is None:
+            print(f"Guild {guildID} is unavailable to the bot; skipped.")
+            continue
+        try:
+            memberIDs = [
+                member.id async for member in guild.fetch_members(limit=None)
+                if member.id in userIDs
+            ]
+        except discord.HTTPException as exc:
+            print(f"Could not fetch members for guild {guildID}: {exc}")
+            continue
+        db.insertGuildUsers(guildID, memberIDs)
+        print(f"Guild {guildID}: {len(memberIDs)} stored users matched.")
+    print("Guild user population finished.")
+
 CLI_Commands = { # Dictionary of commands and their function
     "help": lambda: help(),
     "db_t": lambda: db.test(),
+    "populate_guild_users": lambda: populateGuildUsers(),
     "exit": lambda: (
         db.closeConnection(),
         asyncio.run_coroutine_threadsafe(client.close(), client.loop),
@@ -140,8 +170,9 @@ async def join(interaction: discord.Interaction):
             )
         else:
             GuildID = interaction.guild.id
+            
             LossList = f"``` This years big losers:\n"
-            for UserID, LossDate, LossReason, Index in db.getLosses(GuildID):
+            for Index, (UserID, LossDate, LossReason) in enumerate(db.getLosses(GuildID), start=1):
                 DisplayName = interaction.guild.get_member(UserID).display_name
                 LossList = f"{LossList}{Index}: {DisplayName} - {LossDate} | Reason: {LossReason}\n"
             LossList += "```"

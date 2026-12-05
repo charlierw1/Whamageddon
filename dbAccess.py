@@ -58,21 +58,14 @@ def getLosses(GuildID):
     with _cursor() as cur:
         cur.execute(
             """
-            SELECT
-                u.UserID,
-                a.LossDate,
-                a.LossReason
-            FROM guild_users gu
-            INNER JOIN users u
-                ON u.UserID = gu.UserID
-            INNER JOIN attempts a
-                ON a.UserID = u.UserID
-            INNER JOIN years y
-                ON y.YearID = a.YearID
+            SELECT a.UserID, a.LossDate, a.LossReason
+            FROM guild_users AS gu
+            JOIN attempts AS a ON a.UserID = gu.UserID
+            JOIN years AS y ON y.YearID = a.YearID
             WHERE gu.GuildID = ?
                 AND a.Lost = TRUE
                 AND y.Active = TRUE
-            ORDER BY a.LossDate ASC;
+                ORDER BY a.LossDate ASC;
             """,
             (GuildID,)
         )
@@ -130,6 +123,29 @@ def checkGuild(GuildID): # Check guild exist
 def insertGuild(GuildID): # Add a guild
     with _cursor() as cur:
         cur.execute("INSERT INTO guilds (GuildID) VALUES (?)", (GuildID,))
+        conn.commit()
+
+def getGuildIDs():
+    with _cursor() as cur:
+        cur.execute("SELECT GuildID FROM guilds")
+        return [row[0] for row in cur.fetchall()]
+
+def getUserIDs():
+    with _cursor() as cur:
+        cur.execute("SELECT UserID FROM users")
+        return {row[0] for row in cur.fetchall()}
+
+def insertGuildUsers(GuildID, UserIDs):
+    if not UserIDs:
+        return
+    with _cursor() as cur:
+        cur.executemany(
+            """
+            INSERT INTO guild_users (GuildID, UserID) VALUES (?, ?)
+            ON DUPLICATE KEY UPDATE UserID = VALUES(UserID)
+            """,
+            [(GuildID, UserID) for UserID in UserIDs]
+        )
         conn.commit()
 
 def checkUser(UserID): # Check user entry exists
