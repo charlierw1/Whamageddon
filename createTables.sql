@@ -28,6 +28,16 @@ CREATE TABLE attempts(
     PRIMARY KEY(AttemptID)
 );
 
+CREATE TABLE guild_users (
+    GuildID BIGINT(19) UNSIGNED NOT NULL,
+    UserID BIGINT(19) UNSIGNED NOT NULL,
+
+    PRIMARY KEY (GuildID, UserID),
+
+    FOREIGN KEY (GuildID) REFERENCES guilds(GuildID),
+    FOREIGN KEY (UserID) REFERENCES users(UserID)
+);
+
 
 ALTER TABLE attempts
 ADD FOREIGN KEY(UserID) REFERENCES users(UserID);
