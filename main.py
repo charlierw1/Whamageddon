@@ -270,6 +270,7 @@ async def chart(interaction: discord.Interaction):
             ephemeral=True
         )
     else:
+        await interaction.response.defer()
         guild = interaction.guild
 
         # Fetch all non-bot members
@@ -288,7 +289,8 @@ async def chart(interaction: discord.Interaction):
                     })
 
         if not data:
-            await interaction.response.send_message("No data to display for this year.", ephemeral=True)
+            await interaction.followup.send("No data to display for this year.", ephemeral=True)
+            await interaction.delete_original_response()
             return
 
         df = pd.DataFrame(data)
@@ -335,7 +337,7 @@ async def chart(interaction: discord.Interaction):
         buf.seek(0)
         plt.close(fig)
 
-        await interaction.response.send_message(file=discord.File(fp=buf, filename="whamageddon_chart.png"))
+        await interaction.edit_original_response(attachments=[discord.File(fp=buf, filename="whamageddon_chart.png")])
 
 @client.tree.error
 async def on_app_command_error(interaction: discord.Interaction, error: app_commands.AppCommandError):
