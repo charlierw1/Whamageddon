@@ -182,6 +182,7 @@ async def join(interaction: discord.Interaction):
             await interaction.edit_original_response(content=LossList)
 
 @client.tree.command(name="winners", description="List everyone in this guild who has won whamageddon")
+@app_commands.checks.has_permissions(administrator=True)
 async def join(interaction: discord.Interaction):
         if not isGameActive():
             await interaction.response.send_message(
