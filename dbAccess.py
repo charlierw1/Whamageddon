@@ -71,6 +71,22 @@ def getLosses(GuildID):
         )
         return cur.fetchall()
 
+def getWins(GuildID):
+    with _cursor() as cur:
+        cur.execute(
+            """
+            SELECT a.UserID
+            FROM guild_users AS gu
+            JOIN attempts AS a ON a.UserID = gu.UserID
+            JOIN years AS y ON y.YearID = a.YearID
+            WHERE gu.GuildID = ?
+                AND a.Lost = FALSE
+                AND y.Active = TRUE;
+            """,
+            (GuildID,)
+        )
+        return cur.fetchall()
+
 def getChannels(GuildID): # Return all channels whitelisted in the handed guild
     with _cursor() as cur:
         cur.execute("SELECT WhitelistedChannels FROM guilds WHERE GuildID=?", (GuildID,))

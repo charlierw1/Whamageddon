@@ -178,6 +178,24 @@ async def join(interaction: discord.Interaction):
             LossList += "```"
             await interaction.response.send_message(LossList)
 
+@client.tree.command(name="winners", description="List everyone in this guild who has won whamageddon")
+async def join(interaction: discord.Interaction):
+        if not isGameActive():
+            await interaction.response.send_message(
+                "Whamageddon is only active from the 1st of December to the 25th",
+                ephemeral=True
+            )
+        else:
+            GuildID = interaction.guild.id
+            
+            WinList = f"``` This years big winners:\n"
+            for Index, (UserID,) in enumerate(db.getWins(GuildID), start=1):
+                member = interaction.guild.get_member(UserID)
+                DisplayName = member.display_name if member else f"Unknown member ({UserID})"
+                WinList = f"{WinList}{Index}: {DisplayName}\n"
+            WinList += "```"
+            await interaction.response.send_message(WinList)
+
 @client.tree.command(
     name="out",
     description="Declare yourself as having lost this year's Whamageddon"
